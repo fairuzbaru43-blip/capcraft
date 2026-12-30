@@ -29,7 +29,64 @@ fn gpu() -> Option<WgpuCompositor> {
         );
         eprintln!("no usable GPU adapter; skipping");
     }
+
     compositor
+}
+
+#[test]
+#[ignore = "manual software-adapter render probe"]
+fn software_render_probe() {
+    use std::time::Instant;
+
+    let Some(mut gpu) = gpu() else { return };
+    let pass = |id: &str| {
+        let pass = concat_effects::Catalogue::builtin()
+            .get(id)
+            .unwrap()
+            .pass(&BTreeMap::new(), None);
+        assert!(pass.is_some(), "{id} has no shader");
+        pass.unwrap()
+    };
+    let plan_of = |w: u32, h: u32, pass: Option<ShaderPass>| {
+        let mut layer = layer(gradient(w, h));
+        layer.effects = pass.into_iter().collect();
+        plan(w, h, vec![layer])
+    };
+    let mut timed = |label: &str, plan: &FramePlan| {
+        let start = Instant::now();
+        let _ = gpu.render(plan);
+        eprintln!("{label}: {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
+    };
+
+    timed("no effect 1080x1920", &plan_of(1080, 1920, None));
+    timed("no effect 720x1280", &plan_of(720, 1280, None));
+    timed(
+        "one effect fireworks 720x1280",
+        &plan_of(720, 1280, Some(pass("capcraft.fireworks"))),
+    );
+
+    let ids = [
+        "capcraft.fireworks",
+        "capcraft.tilt-shift",
+        "capcraft.spin-blur",
+        "capcraft.earthquake",
+        "capcraft.berry",
+        "capcraft.black-flash",
+        "capcraft.bokeh",
+        "capcraft.block-glitch",
+        "capcraft.blockbuster",
+        "capcraft.blue-hour",
+        "capcraft.blur-in",
+        "capcraft.blur-out",
+    ];
+    let start = Instant::now();
+    for id in ids {
+        let _ = gpu.render(&plan_of(216, 384, Some(pass(id))));
+    }
+    eprintln!(
+        "panel 12 visible cards 216x384: {:.2} ms total",
+        start.elapsed().as_secs_f64() * 1000.0
+    );
 }
 
 /// [`gpu`], for the suites that draw every package or a wide blur: skipped
