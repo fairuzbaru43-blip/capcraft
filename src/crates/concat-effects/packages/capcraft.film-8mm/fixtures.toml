@@ -1,0 +1,61 @@
+# A picture of one colour through the shader, as the GPU draws it at the first frame.
+
+[[probe]]
+name = "default, grey"
+input = [0.18, 0.18, 0.18, 1]
+expect = [0.20557, 0.17822, 0.13977, 1]
+tolerance = 0.02
+
+[[probe]]
+name = "default, warm"
+input = [0.6, 0.25, 0.1, 1]
+expect = [0.48804, 0.26294, 0.12512, 1]
+tolerance = 0.02
+
+[[probe]]
+name = "default, half"
+input = [0.5, 0.2, 0.1, 0.5]
+expect = [0.40527, 0.21399, 0.11401, 0.5]
+tolerance = 0.02
+
+[[probe]]
+name = "min, grey"
+at = "min"
+input = [0.18, 0.18, 0.18, 1]
+expect = [0.18005, 0.18005, 0.18005, 1]
+tolerance = 0.02
+
+[[probe]]
+name = "min, warm"
+at = "min"
+input = [0.6, 0.25, 0.1, 1]
+expect = [0.59961, 0.24988, 0.099976, 1]
+tolerance = 0.02
+
+[[probe]]
+name = "min, half"
+at = "min"
+input = [0.5, 0.2, 0.1, 0.5]
+expect = [0.5, 0.19995, 0.099976, 0.5]
+tolerance = 0.02
+
+[[probe]]
+name = "max, grey"
+at = "max"
+input = [0.18, 0.18, 0.18, 1]
+expect = [0.22217, 0.17664, 0.117, 1]
+tolerance = 0.02
+
+[[probe]]
+name = "max, warm"
+at = "max"
+input = [0.6, 0.25, 0.1, 1]
+expect = [0.42285, 0.27075, 0.14246, 1]
+tolerance = 0.02
+
+[[probe]]
+name = "max, half"
+at = "max"
+input = [0.5, 0.2, 0.1, 0.5]
+expect = [0.35059, 0.22266, 0.12317, 0.5]
+tolerance = 0.02

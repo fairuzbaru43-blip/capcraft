@@ -1,0 +1,37 @@
+format = 2
+
+# Written for CapCraft for Android (AGPL-3.0-or-later).
+
+[effect]
+id = "capcraft.bokeh"
+name = "Bokeh"
+version = 1
+kind = "effect"
+category = "Dreamy"
+order = 132
+intensity = "amount"
+description = "Soft round lights in many colours float upward."
+
+[[param]]
+key = "amount"
+label = "Amount"
+type = "int"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[[param]]
+key = "speed"
+label = "Speed"
+type = "int"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

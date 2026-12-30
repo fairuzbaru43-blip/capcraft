@@ -1,0 +1,37 @@
+format = 2
+
+# Written for CapCraft for Android (AGPL-3.0-or-later).
+
+[effect]
+id = "capcraft.tv-static"
+name = "TV Static"
+version = 1
+kind = "effect"
+category = "Distort"
+order = 113
+intensity = "amount"
+description = "Snow, rolling bars and a jittery signal."
+
+[[param]]
+key = "amount"
+label = "Amount"
+type = "int"
+min = 0
+max = 100
+default = 35
+step = 1
+unit = "%"
+
+[[param]]
+key = "speed"
+label = "Speed"
+type = "int"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"
