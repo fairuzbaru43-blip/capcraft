@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use concat_project::model::{AppliedFilter, ParamKey};
 use serde::Deserialize;
@@ -46,10 +46,10 @@ pub struct Package {
     chain: Option<Chain>,
     /// The shader, when the package has one: the GPU renders it, and the
     /// chain - if the package has that too - is the CPU's fallback.
-    shader: Option<Shader>,
+    shader: Option<ShaderState>,
     /// The two-input shader, when the package is a transition: the GPU
     /// combines the outgoing and incoming pictures with it.
-    transition: Option<TransitionShader>,
+    transition: Option<TransitionState>,
     /// The pinned outputs shipped with the package.
     pub fixtures: Vec<Fixture>,
     /// The pinned colours shipped with the package: what its shader makes
@@ -59,6 +59,86 @@ pub struct Package {
     pub folder: Option<std::path::PathBuf>,
     /// The table the manifest's `[lut]` names, read at load.
     lut: Option<Arc<Lut>>,
+}
+
+#[derive(Clone, Debug)]
+enum ShaderState {
+    Eager(Shader),
+    Lazy(LazyShader),
+}
+
+#[derive(Clone, Debug)]
+struct LazyShader {
+    source: Arc<str>,
+    once: Arc<OnceLock<Result<Shader, String>>>,
+}
+
+impl LazyShader {
+    fn new(source: &str) -> Self {
+        Self {
+            source: Arc::from(source),
+            once: Arc::new(OnceLock::new()),
+        }
+    }
+
+    fn get(&self, manifest: &Manifest) -> &Shader {
+        match self
+            .once
+            .get_or_init(|| Shader::compile(manifest, &self.source))
+        {
+            Ok(shader) => shader,
+            Err(error) => panic!("built-in shader {} failed: {error}", manifest.effect.id),
+        }
+    }
+}
+
+impl ShaderState {
+    fn get(&self, manifest: &Manifest) -> &Shader {
+        match self {
+            Self::Eager(shader) => shader,
+            Self::Lazy(shader) => shader.get(manifest),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+enum TransitionState {
+    Eager(TransitionShader),
+    Lazy(LazyTransition),
+}
+
+#[derive(Clone, Debug)]
+struct LazyTransition {
+    source: Arc<str>,
+    once: Arc<OnceLock<Result<TransitionShader, String>>>,
+}
+
+impl LazyTransition {
+    fn new(source: &str) -> Self {
+        Self {
+            source: Arc::from(source),
+            once: Arc::new(OnceLock::new()),
+        }
+    }
+
+    fn get(&self, manifest: &Manifest) -> &TransitionShader {
+        match self
+            .once
+            .get_or_init(|| TransitionShader::compile(manifest, &self.source))
+        {
+            Ok(shader) => shader,
+            Err(error) => panic!("built-in transition {} failed: {error}", manifest.effect.id),
+        }
+    }
+}
+
+impl TransitionState {
+    fn get(&self, manifest: &Manifest) -> &TransitionShader {
+        match self {
+            Self::Eager(shader) => shader,
+            Self::Lazy(shader) => shader.get(manifest),
+        }
+    }
 }
 
 /// Where a fixture's parameters start from.
@@ -185,7 +265,15 @@ impl Package {
         fixtures: Option<&str>,
         shader: Option<&str>,
     ) -> Result<Package, Error> {
-        Package::from_manifest(Manifest::parse(manifest)?, fixtures, shader, None)
+        Package::from_manifest(Manifest::parse(manifest)?, fixtures, shader, None, false)
+    }
+
+    fn from_sources_lazy(
+        manifest: &str,
+        fixtures: Option<&str>,
+        shader: Option<&str>,
+    ) -> Result<Package, Error> {
+        Package::from_manifest(Manifest::parse(manifest)?, fixtures, shader, None, true)
     }
 
     /// `from_sources` with the manifest already parsed, and the table its
@@ -195,6 +283,7 @@ impl Package {
         fixtures: Option<&str>,
         shader: Option<&str>,
         table: Option<(std::path::PathBuf, Arc<Lut>)>,
+        lazy: bool,
     ) -> Result<Package, Error> {
         let invalid = |message: String| Error::Invalid {
             id: manifest.effect.id.clone(),
@@ -225,10 +314,14 @@ impl Package {
         // A `[wgsl]` table without the file, or the file without the table,
         // is a package that does not know what it is.
         let shader = match (&manifest.wgsl, body) {
-            (Some(_), Some(body)) => Some(
-                Shader::compile(&manifest, body)
-                    .map_err(|message| invalid(format!("shader: {message}")))?,
-            ),
+            (Some(_), Some(body)) => Some(if lazy {
+                ShaderState::Lazy(LazyShader::new(body))
+            } else {
+                ShaderState::Eager(
+                    Shader::compile(&manifest, body)
+                        .map_err(|message| invalid(format!("shader: {message}")))?,
+                )
+            }),
             (Some(wgsl), None) => {
                 return Err(invalid(format!(
                     "[wgsl] names `{}` but no shader was given",
@@ -246,10 +339,14 @@ impl Package {
             (None, None) => None,
         };
         let transition = match (&manifest.transition, body) {
-            (Some(_), Some(body)) => Some(
-                TransitionShader::compile(&manifest, body)
-                    .map_err(|message| invalid(format!("transition shader: {message}")))?,
-            ),
+            (Some(_), Some(body)) => Some(if lazy {
+                TransitionState::Lazy(LazyTransition::new(body))
+            } else {
+                TransitionState::Eager(
+                    TransitionShader::compile(&manifest, body)
+                        .map_err(|message| invalid(format!("transition shader: {message}")))?,
+                )
+            }),
             (Some(table), None) => {
                 return Err(invalid(format!(
                     "[transition] names `{}` but no shader was given",
@@ -492,7 +589,7 @@ impl Package {
         set: &BTreeMap<String, f64>,
         reveal_map: Option<Arc<RevealMap>>,
     ) -> Option<ShaderPass> {
-        let shader = self.shader.as_ref()?;
+        let shader = self.shader()?;
         let intensity = if self.kind() == Kind::Filter {
             (set.get(INTENSITY).copied().unwrap_or(100.0) / 100.0).clamp(0.0, 1.0) as f32
         } else {
@@ -517,7 +614,7 @@ impl Package {
     /// The combine a transition's probe checks, at its progress. None for
     /// a package that is not a transition.
     pub fn probe_transition(&self, probe: &Probe) -> Option<TransitionPass> {
-        let shader = self.transition.as_ref()?;
+        let shader = self.transition()?;
         let values = self.resolve(&self.set_at(probe.at, &probe.params));
         Some(shader.pass(
             &values,
@@ -529,12 +626,16 @@ impl Package {
 
     /// The shader, when the package renders on the GPU.
     pub fn shader(&self) -> Option<&Shader> {
-        self.shader.as_ref()
+        self.shader
+            .as_ref()
+            .map(|shader| shader.get(&self.manifest))
     }
 
     /// The two-input shader, when the package is a transition.
     pub fn transition(&self) -> Option<&TransitionShader> {
-        self.transition.as_ref()
+        self.transition
+            .as_ref()
+            .map(|shader| shader.get(&self.manifest))
     }
 
     /// Whether `id` is this package's id or one of its aliases.
@@ -758,6 +859,7 @@ impl Package {
             fixtures.as_deref(),
             shader.as_deref(),
             table.map(|lut| (folder.to_path_buf(), lut)),
+            false,
         )?;
         if package.folder.is_none() {
             package.folder = Some(folder.to_path_buf());
@@ -996,7 +1098,7 @@ impl Catalogue {
     fn compiled_in() -> Catalogue {
         let mut catalogue = Catalogue::new();
         for (folder, manifest, fixtures, shader) in crate::builtins::BUILTIN_SOURCES {
-            let package = Package::from_sources(manifest, *fixtures, *shader)
+            let package = Package::from_sources_lazy(manifest, *fixtures, *shader)
                 .unwrap_or_else(|error| panic!("built-in package {folder}: {error}"));
             assert_eq!(
                 package.id(),

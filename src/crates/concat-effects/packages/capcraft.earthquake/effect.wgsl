@@ -16,8 +16,8 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     let d = vec2<f32>(sin(t * 7.1) * sin(t * 2.3), cos(t * 8.7) * sin(t * 3.1 + 1.0)) * 0.045 * k;
     let p = turn((uv - 0.5) * aspect(), sin(t * 5.3) * 0.035 * k) / aspect() / (1.0 + 0.14 * k) + 0.5 + d;
     var c = vec4<f32>(0.0);
-    for (var n: i32 = 0; n < 5; n++) {
-        c += tap(p + d * (f32(n) / 5.0 - 0.4) * 0.5);
+    for (var n: i32 = 0; n < 3; n++) {
+        c += tap(p + d * (f32(n) / 3.0 - 0.4) * 0.5);
     }
-    return c / 5.0;
+    return c / 3.0;
 }

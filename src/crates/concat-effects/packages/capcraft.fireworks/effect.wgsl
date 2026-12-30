@@ -21,7 +21,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
         let seed = vec2<f32>(n, f32(b));
         let mid = vec2<f32>(0.15 + 0.7 * hash(seed, 1.0), 0.12 + 0.4 * hash(seed, 2.0));
         let hue = hue_rotate(vec3<f32>(1.0, 0.3, 0.25), hash(seed, 3.0) * 360.0);
-        for (var s: i32 = 0; s < 28; s++) {
+        for (var s: i32 = 0; s < 18; s++) {
             let a = f32(s) * 0.2244 + hash(seed, 4.0);
             let reach = (0.18 + 0.1 * hash(vec2<f32>(f32(s), n), 5.0)) * (1.0 - pow(1.0 - t, 3.0));
             let p = mid * ar + vec2<f32>(cos(a), sin(a)) * reach + vec2<f32>(0.0, t * t * 0.09);

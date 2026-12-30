@@ -14,8 +14,8 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     let d = (uv - 0.5) * aspect();
     let span = params.amount * 0.0025 * (0.75 + 0.25 * sin(frame.time * params.speed * 0.08));
     var c = vec4<f32>(0.0);
-    for (var n: i32 = 0; n < 12; n++) {
-        c += tap(turn(d, (f32(n) / 11.0 - 0.5) * span) / aspect() + 0.5);
+    for (var n: i32 = 0; n < 8; n++) {
+        c += tap(turn(d, (f32(n) / 7.0 - 0.5) * span) / aspect() + 0.5);
     }
-    return c / 12.0;
+    return c / 8.0;
 }
